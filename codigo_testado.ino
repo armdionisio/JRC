@@ -1,5 +1,33 @@
 #include <EEPROM.h> 
 
+#define TAILLE_TRAME 8
+char message[TAILLE_TRAME];
+uint8_t RecevoirTrame(char trame[]) {
+  static uint8_t index = 0;
+
+  while (Serial.available() > 0) {
+    char c = Serial.read();
+
+    if (c == '\r') {
+      continue;
+    }
+
+    if (c == '\n') {               
+      uint8_t longueur = index;
+      trame[index] = '\0';
+      index = 0;
+      return longueur;
+    }
+
+    if (index < TAILLE_TRAME - 1) {
+      trame[index++] = c;
+    } else {
+      index = 0;
+    }
+  }
+  return 0;
+}
+
 int LED_1_ROUGE = 2;             
 int LED_1_VERT  = 4;              
 int LED_1_BLEU  = 3;              
@@ -213,7 +241,16 @@ void setup() {
 }
 
 void loop() {
-  AlgorithmeJeuB(1, 2);
+  if message[0] == 'A' {
+    AlgorithmeJeuA(message[1], message[2], message[3]);
+  } else if message[0] == 'B' {
+    AlgorithmeJeuB(message[1], message[2]);
+  } else if message[0] == 'I' {
+    AlgorithmeInformation(message[1]);
+  } else if message[0] == 'R' {
+    AlgorithmeReset();
+  }
+  RecevoirTrame(message);
 }
 
 //AlgorithmeJeuB()
@@ -345,11 +382,6 @@ void AlgorithmeJeuB(uint8_t c_correcte, uint8_t c_incorrecte){
   PiloterLedEtat(1);
 }
 
-
-/*void AlgorithmeJeuA(uint8_t n, uint8_t c1, uint8_t c2)*/
-// EXIG_ALGORITHME_JEU_A : test de rapidité unitaire
-// n  = bouton à appuyer (1 à 4)
-// c1 = couleur de la LED du bouton n, c2 = couleur des autres LEDs (0 à 7)
 void AlgorithmeJeuA(uint8_t n, uint8_t c1, uint8_t c2) {
   uint32_t t;                               // temps mesuré, en ms
 
@@ -394,19 +426,10 @@ void AlgorithmeJeuA(uint8_t n, uint8_t c1, uint8_t c2) {
   for (uint8_t led = 1; led <= 4; led++) PiloterLedJeu(led, 0);
   PiloterLedEtat(1);                        // la carte est prête
 }
-
-// Attend que le bouton soit relâché depuis ANTI_REBOND_MS,
-// ou que le chronomètre atteigne la limite
 void AttendreRelachement(uint8_t numero_bouton, uint32_t limite) {
   unsigned long relache_depuis = millis();
   while (millis() - relache_depuis < ANTI_REBOND_MS) {
     if (AcquerirBoutonJeu(numero_bouton)) relache_depuis = millis();  // encore appuyé : on repart
     if (LireChronometre() >= limite) return;
   }
-}
-
-// Regarde, sans le retirer, si le prochain caractère reçu est un 'R'
-uint8_t ResetDemande(void) {
-  while (Serial.peek() == '\r' || Serial.peek() == '\n') Serial.read();  // fins de lignes restantes
-  return Serial.peek() == 'R';
 }
