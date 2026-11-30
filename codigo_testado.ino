@@ -347,3 +347,66 @@ void AlgorithmeJeuB(uint8_t c_correcte, uint8_t c_incorrecte){
 
 
 /*void AlgorithmeJeuA(uint8_t n, uint8_t c1, uint8_t c2)*/
+// EXIG_ALGORITHME_JEU_A : test de rapidité unitaire
+// n  = bouton à appuyer (1 à 4)
+// c1 = couleur de la LED du bouton n, c2 = couleur des autres LEDs (0 à 7)
+void AlgorithmeJeuA(uint8_t n, uint8_t c1, uint8_t c2) {
+  uint32_t t;                               // temps mesuré, en ms
+
+  // --- 1. Préparer le jeu ---
+  PiloterLedEtat(0);                        // la carte est occupée
+  nb_appui_incorrect = 0;                   // le jeu A compte ses erreurs depuis zéro
+  for (uint8_t led = 1; led <= 4; led++) {
+    if (led == n) PiloterLedJeu(led, c1);   // la LED à viser
+    else          PiloterLedJeu(led, c2);   // les 3 autres
+  }
+  DemarrerChronometre();
+
+  // --- 2. Attendre le bon appui, au plus 2 s ---
+  while (true) {
+    if (ResetDemande()) return;             // une trame R arrive : on sort, Algorithme() la traitera
+
+    t = LireChronometre();
+    if (t >= DUREE_MAX_JEU_A) {             // temps dépassé : chronomètre figé à 2000 ms
+      t = DUREE_MAX_JEU_A;
+      break;
+    }
+
+    if (AcquerirBoutonJeu(n)) {             // BON bouton : t est le temps de réaction
+      PiloterBuzzer(880);
+      AttendreRelachement(n, SANS_LIMITE);  // buzzer pendant toute la durée de l'appui
+      PiloterBuzzer(0);
+      break;
+    }
+
+    for (uint8_t b = 1; b <= 4; b++) {      // MAUVAIS bouton ?
+      if (b != n && AcquerirBoutonJeu(b)) {
+        nb_appui_incorrect++;
+        PiloterBuzzer(110);
+        AttendreRelachement(b, DUREE_MAX_JEU_A);  // on sort aussi si les 2 s passent
+        PiloterBuzzer(0);
+      }
+    }
+  }
+
+  // --- 3. Fin du jeu ---
+  dernier_temps = t;
+  for (uint8_t led = 1; led <= 4; led++) PiloterLedJeu(led, 0);
+  PiloterLedEtat(1);                        // la carte est prête
+}
+
+// Attend que le bouton soit relâché depuis ANTI_REBOND_MS,
+// ou que le chronomètre atteigne la limite
+void AttendreRelachement(uint8_t numero_bouton, uint32_t limite) {
+  unsigned long relache_depuis = millis();
+  while (millis() - relache_depuis < ANTI_REBOND_MS) {
+    if (AcquerirBoutonJeu(numero_bouton)) relache_depuis = millis();  // encore appuyé : on repart
+    if (LireChronometre() >= limite) return;
+  }
+}
+
+// Regarde, sans le retirer, si le prochain caractère reçu est un 'R'
+uint8_t ResetDemande(void) {
+  while (Serial.peek() == '\r' || Serial.peek() == '\n') Serial.read();  // fins de lignes restantes
+  return Serial.peek() == 'R';
+}
